@@ -51,3 +51,40 @@ git diff --check
 ```
 
 Do not stage unrelated local changes. The existing transcript assembly and diarization output remain immutable.
+
+## Milestone 1.7B.10B.5 — Immutable publication
+
+Additional modules: `speaker_attribution_identity`, `speaker_attribution_publisher`,
+`speaker_attribution_discovery`, and `speaker_attribution_coordinator`.
+
+Identity is SHA-256 of canonical JSON containing the assembly fingerprint,
+exact transcript/diarization/audio SHA-256 digests, reviewed/mixed speaker sets,
+thresholds, algorithm version, and evidence level. Historical experimental
+pyannote results are explicitly `legacy_experimental`; they **must not** be
+represented as verified inference provenance. Verified inference requires
+model ID, revision, and inference configuration (the caller is responsible for
+establishing their authenticity).
+
+The coordinator requires explicit paths to source artifacts and does not update
+session manifests or alter input files. Legacy source-scoped diarization turns
+are normalized in memory. It publishes to:
+
+`processing/speaker_attribution/<fingerprint>/{attribution.json,provenance.json}`
+
+Publication uses macOS exclusive directory rename, fsync, and canonical JSON;
+existing directories are never replaced. A repeat invocation verifies and
+reuses the publication. Discovery is read-only, preserves interrupted staging
+entries, and classifies malformed entries for investigation. `verify_attribution`
+checks publication identity, checksum, canonical serialization, and structural
+fields. Pass `expected_source_hashes` to additionally rehash original source
+files; without it, verification is **publication-only**, not source-verified.
+
+Limitations: no full provenance verification for the historical experimental
+model run; no audio-to-diarization semantic proof; no speaker naming, microphone
+inference, manifest transitions, or cross-track merging. Candidate assignments
+are not human-verified identities. The coordinator should only be invoked with
+an explicitly selected, verified assembly; assembly verification remains a
+separate upstream responsibility.
+
+Tests: `python -m unittest discover -s tests -p 'test_speaker_attribution_*.py' -v`.
+The publisher's macOS-specific integration tests are skipped on other systems.
