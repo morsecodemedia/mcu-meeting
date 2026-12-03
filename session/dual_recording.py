@@ -108,6 +108,12 @@ def record_dual(root, bundle_id, application_bin, microphone_bin, *, duration=No
         for name, child in children.items():
             if child.returncode != 0:
                 raise RuntimeError(f'{name} capture exited {child.returncode}')
+
+        # A single user-requested SIGINT is a normal stop when both
+        # capture processes finalize successfully.
+        if interrupted and stop_reason != 'user':
+            raise RuntimeError('Unexpected interrupted capture')
+
         artifacts = []
         for name, filename, kind in (('application','application.wav','application_audio'),('microphone','microphone.wav','microphone_audio')):
             path = folder/'audio'/filename
