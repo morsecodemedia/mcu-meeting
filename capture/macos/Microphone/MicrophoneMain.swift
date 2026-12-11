@@ -196,7 +196,7 @@ struct MicrophoneCapture {
         var opts: [String: String] = [:]
         var i = 1
         while i < args.count {
-            guard i + 1 < args.count, ["--output", "--duration"].contains(args[i]),
+            guard i + 1 < args.count, ["--output", "--duration", "--timing-output"].contains(args[i]),
                   opts[args[i]] == nil else {
                 fputs("Invalid arguments\n", stderr); Foundation.exit(2)
             }
@@ -214,7 +214,7 @@ struct MicrophoneCapture {
             }
             duration = value
         }
-        do { try MicrophoneRecorder.record(output: output, duration: duration) }
+        do { try MicrophoneRecorder.record(output: output, duration: duration, timingOutput: opts["--timing-output"]) }
         catch { fputs("Microphone capture failed: \(error)\n", stderr); Foundation.exit(1) }
     }
 }

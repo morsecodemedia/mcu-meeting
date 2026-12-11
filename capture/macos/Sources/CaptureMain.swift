@@ -14,6 +14,8 @@ final class AudioCollector: NSObject, SCStreamOutput, SCStreamDelegate {
     private var errors: [String] = []
     private var nativeRate: Double = 0
     private var nativeChannels: UInt32 = 0
+    private let timing = CaptureTimingAccumulator(source: "application_audio", domain: "coremedia_pts", timescale: 1_000_000_000)
+    func timingReport() -> [String: Any] { timing.report() }
 
     func stream(_ stream: SCStream, didOutputSampleBuffer sampleBuffer: CMSampleBuffer, of type: SCStreamOutputType) {
         guard type == .audio else { return }
@@ -90,6 +92,10 @@ final class AudioCollector: NSObject, SCStreamOutput, SCStreamDelegate {
         lock.lock()
         if nativeRate == 0 { nativeRate = asbd.mSampleRate; nativeChannels = asbd.mChannelsPerFrame }
         if nativeRate == asbd.mSampleRate {
+            let pts = CMSampleBufferGetPresentationTimeStamp(sampleBuffer)
+            let seconds = pts.isValid && pts.isNumeric ? CMTimeGetSeconds(pts) : Double.nan
+            timing.observe(timestamp: seconds.isFinite ? seconds : nil,
+                           frames: frameCount, sampleRate: asbd.mSampleRate)
             writeQueue.submit(mono)
             acceptedCallbacks += 1
         } else if errors.count < 10 {
@@ -163,7 +169,7 @@ struct CaptureTest {
         var i = 0
         while i < args.count {
             guard i + 1 < args.count,
-                  ["--bundle-id", "--output", "--duration"].contains(args[i]),
+                  ["--bundle-id", "--output", "--duration", "--timing-output"].contains(args[i]),
                   options[args[i]] == nil else {
                 fputs("Invalid arguments\n", stderr)
                 Foundation.exit(2)
@@ -254,6 +260,10 @@ struct CaptureTest {
             let frames = try queue.finish()
             guard frames > 0 else { throw NSError(domain: "MCUCapture", code: 5, userInfo: [NSLocalizedDescriptionKey: "No audio frames written"]) }
             print("WAV written: \(path) (mono PCM16, \(frames) frames)")
+            if let timingPath = options["--timing-output"] {
+                do { try CaptureTimingAccumulator.writeReport(collector.timingReport(), to: timingPath) }
+                catch { fputs("Warning: timing metadata unavailable: \(error)\n", stderr) }
+            }
         } catch {
             fputs("Capture error: \(error.localizedDescription)\n", stderr)
             Foundation.exit(1)

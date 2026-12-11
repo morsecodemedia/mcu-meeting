@@ -15,6 +15,7 @@ private final class MicCallbackState {
     private let lock = NSLock()
     private var errorMessage: String?
     private var callbacks = 0
+    let timing = CaptureTimingAccumulator(source: "microphone_audio", domain: "av_audio_sample_time", timescale: 1)
     func failed(_ message: String) {
         lock.lock(); defer { lock.unlock() }
         if errorMessage == nil { errorMessage = message }
@@ -45,7 +46,7 @@ enum MicrophoneRecorder {
         return allowed
     }
 
-    static func record(output: String, duration: Double?) throws {
+    static func record(output: String, duration: Double?, timingOutput: String? = nil) throws {
         guard authorizeMicrophone() else { throw CaptureError.microphonePermissionDenied }
         let selected = try AudioDiscovery.defaultInput()
         let selectedName = AudioDiscovery.stringProperty(selected, selector: kAudioObjectPropertyName)
@@ -67,7 +68,7 @@ enum MicrophoneRecorder {
         let queue = AudioWriteQueue(writer: writer, maxPendingFrames: Int(sampleRate) * 5)
         let callback = MicCallbackState()
         let channels = Int(format.channelCount)
-        input.installTap(onBus: 0, bufferSize: 1024, format: format) { buffer, _ in
+        input.installTap(onBus: 0, bufferSize: 1024, format: format) { buffer, when in
             guard buffer.frameLength > 0 else { return }
             guard let channelData = buffer.floatChannelData else {
                 callback.failed("Missing Float32 channel data")
@@ -83,6 +84,9 @@ enum MicrophoneRecorder {
                 let factor = Float(channels)
                 for frame in 0..<count { mono[frame] /= factor }
             }
+            callback.timing.observe(timestamp: when.isSampleTimeValid ? Double(when.sampleTime) / format.sampleRate : nil,
+                                    frames: count, sampleRate: format.sampleRate,
+                                    hostTime: when.isHostTimeValid ? when.hostTime : nil)
             queue.submit(mono)
             callback.received()
         }
@@ -117,5 +121,9 @@ enum MicrophoneRecorder {
         let frames = try queue.finish()
         guard frames > 0 else { throw CaptureError.noSamples }
         print("WAV written: \(output) (mono PCM16, \(frames) frames)")
+        if let timingOutput {
+            do { try CaptureTimingAccumulator.writeReport(callback.timing.report(), to: timingOutput) }
+            catch { fputs("Warning: timing metadata unavailable: \(error)\n", stderr) }
+        }
     }
 }

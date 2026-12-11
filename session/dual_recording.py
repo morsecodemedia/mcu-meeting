@@ -19,7 +19,7 @@ def _binary(path):
     return str(path)
 
 
-def record_dual(root, bundle_id, application_bin, microphone_bin, *, duration=None, stop_timeout=15.0):
+def record_dual(root, bundle_id, application_bin, microphone_bin, *, duration=None, stop_timeout=15.0, sample_timing=False):
     app = _binary(application_bin)
     mic = _binary(microphone_bin)
     if not bundle_id.strip():
@@ -34,6 +34,14 @@ def record_dual(root, bundle_id, application_bin, microphone_bin, *, duration=No
         'application': [app, '--bundle-id', bundle_id, '--output', str(folder/'audio/application.wav')],
         'microphone': [mic, 'record', '--output', str(folder/'audio/microphone.wav')],
     }
+    if type(sample_timing) is not bool:
+        raise ValueError("sample_timing must be boolean")
+    if sample_timing:
+        for name, command in commands.items():
+            command.extend([
+                '--timing-output',
+                str(folder / 'events' / f'{name}-sample-timing.json'),
+            ])
     if duration is not None:
         for command in commands.values():
             command.extend(['--duration', str(duration)])
@@ -118,6 +126,12 @@ def record_dual(root, bundle_id, application_bin, microphone_bin, *, duration=No
         for name, filename, kind in (('application','application.wav','application_audio'),('microphone','microphone.wav','microphone_audio')):
             path = folder/'audio'/filename
             artifacts.append({'kind':kind,'path':f'audio/{filename}','sha256':verify_wav(path)})
+        # Diagnostic sidecars are optional and never authoritative synchronization.
+        from .sample_timing import inspect_sidecar
+        timing['sample_timing'] = {
+            name: inspect_sidecar(folder / 'events' / f'{name}-sample-timing.json', kind, wav_path=folder / 'audio' / f'{name}.wav')
+            for name, kind in (('application', 'application_audio'), ('microphone', 'microphone_audio'))
+        }
         timing['stop_reason'] = stop_reason or ('duration' if duration is not None else 'natural')
         timing['launch_offset_seconds'] = timing['sources']['microphone']['launched_monotonic'] - timing['sources']['application']['launched_monotonic']
         # Timing file is diagnostic only, not an audio synchronization contract.

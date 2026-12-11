@@ -23,6 +23,7 @@ def main(argv=None) -> int:
     rec.add_argument("--capture-bin", type=Path, default=Path("capture/macos/.build/release/mcu-capture"))
     rec.add_argument("--duration", type=float, help="Maximum recording duration in seconds; otherwise Ctrl+C to stop")
     rec.add_argument("--microphone", action="store_true", help="Capture microphone as a separate track")
+    rec.add_argument("--sample-timing", action="store_true", help="Collect optional per-source sample timing diagnostics")
     rec.add_argument("--microphone-bin", type=Path, default=Path("capture/macos/.build/release/mcu-mic-capture"))
     args = parser.parse_args(argv)
     try:
@@ -30,7 +31,7 @@ def main(argv=None) -> int:
             from .recording import record
             if args.microphone:
                 from .dual_recording import record_dual
-                data = record_dual(args.sessions_dir, args.bundle_id, args.capture_bin, args.microphone_bin, duration=args.duration)
+                data = record_dual(args.sessions_dir, args.bundle_id, args.capture_bin, args.microphone_bin, duration=args.duration, sample_timing=args.sample_timing)
             else:
                 data = record(args.sessions_dir, args.bundle_id, args.capture_bin, duration=args.duration)
         elif args.command == "create":
